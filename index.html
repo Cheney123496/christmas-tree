@@ -6,13 +6,119 @@
 <meta name="theme-color" content="#000000">
 <title>Cheney</title>
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
   #scene{display:block;width:100%;height:100%;object-fit:contain;object-position:center center}
+
+  /* ---------- 底部操作条 ---------- */
+  #hud{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);
+    display:flex;gap:10px;z-index:20}
+  #hud button{
+    appearance:none;border:1px solid rgba(255,214,140,.35);
+    background:linear-gradient(180deg,rgba(28,24,18,.82),rgba(14,12,10,.88));
+    color:#ffe6b8;font-size:13px;letter-spacing:.06em;
+    padding:9px 16px;border-radius:999px;cursor:pointer;
+    backdrop-filter:blur(8px);transition:.2s;white-space:nowrap}
+  #hud button:hover{border-color:rgba(255,214,140,.75);color:#fff4dc;
+    box-shadow:0 0 18px rgba(255,190,90,.22)}
+  #hud button.ghost{color:rgba(255,235,205,.55);border-color:rgba(255,255,255,.12)}
+  #hud button.ghost:hover{color:rgba(255,235,205,.9)}
+
+  /* ---------- 弹层 ---------- */
+  .mask{position:fixed;inset:0;z-index:40;display:none;
+    background:rgba(2,4,8,.72);backdrop-filter:blur(6px);
+    align-items:center;justify-content:center;padding:20px}
+  .mask.on{display:flex}
+  .card{width:min(560px,100%);max-height:82vh;overflow:auto;
+    background:linear-gradient(180deg,#14100b,#0b0906);
+    border:1px solid rgba(255,205,120,.22);border-radius:16px;
+    padding:20px 20px 16px;box-shadow:0 24px 70px rgba(0,0,0,.7)}
+  .card h3{margin:0 0 4px;font-size:16px;font-weight:500;color:#ffe9c4;letter-spacing:.04em}
+  .card p.tip{margin:0 0 14px;font-size:12px;line-height:1.7;color:rgba(255,236,210,.5)}
+  .row{display:flex;align-items:center;gap:12px;padding:9px 0;
+    border-top:1px solid rgba(255,255,255,.06)}
+  .row:first-of-type{border-top:0}
+  .row img{width:52px;height:52px;border-radius:50%;object-fit:cover;
+    border:1px solid rgba(255,205,120,.4);flex:0 0 auto}
+  .row input{flex:1;min-width:0;background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.12);border-radius:9px;
+    color:#fff3dd;font-size:13px;padding:9px 11px;outline:none}
+  .row input:focus{border-color:rgba(255,205,120,.6)}
+  .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+  .actions button{appearance:none;border-radius:10px;cursor:pointer;
+    font-size:13px;padding:9px 18px;border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.05);color:rgba(255,240,215,.8)}
+  .actions button.primary{border-color:rgba(255,205,120,.6);
+    background:linear-gradient(180deg,#c8952f,#8a6118);color:#fff8e8}
+  .actions button:hover{filter:brightness(1.12)}
+  #shareUrl{width:100%;height:96px;resize:vertical;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);
+    border-radius:10px;color:#ffeccf;font-size:12px;line-height:1.6;
+    padding:10px;outline:none;word-break:break-all}
+
+  /* ---------- 分享模式提示 ---------- */
+  #banner{position:fixed;left:50%;top:14px;transform:translateX(-50%);
+    z-index:25;display:none;align-items:center;gap:12px;
+    padding:8px 16px;border-radius:999px;font-size:12px;
+    background:rgba(20,16,11,.85);border:1px solid rgba(255,205,120,.3);
+    color:#ffe3b5;backdrop-filter:blur(8px)}
+  #banner.on{display:flex}
+  #banner button{appearance:none;border:0;background:transparent;cursor:pointer;
+    color:#ffcf7a;font-size:12px;text-decoration:underline;padding:0}
+
+  /* ---------- 小提示 ---------- */
+  #toast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%) translateY(6px);
+    z-index:30;padding:8px 14px;border-radius:999px;font-size:12px;
+    background:rgba(20,16,11,.9);border:1px solid rgba(255,205,120,.3);
+    color:#ffe3b5;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+  #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="scene"></canvas></div>
+
+<div id="banner">
+  <span>这是分享给你的圣诞树</span>
+  <button id="ownBtn">在自己这边编辑</button>
+</div>
+
+<div id="hud">
+  <button id="addBtn">＋ 添加照片</button>
+  <button id="shareBtn">生成分享链接</button>
+  <button id="clearBtn" class="ghost">清空</button>
+</div>
+
+<input id="file" type="file" accept="image/*" multiple hidden>
+
+<!-- 取名弹层 -->
+<div class="mask" id="nameMask">
+  <div class="card">
+    <h3>给照片取个名字</h3>
+    <p class="tip">名字会显示在照片下方，挂在树上随树一起旋转。</p>
+    <div id="rows"></div>
+    <div class="actions">
+      <button id="nameCancel">取消</button>
+      <button id="nameOk" class="primary">挂到树上</button>
+    </div>
+  </div>
+</div>
+
+<!-- 分享弹层 -->
+<div class="mask" id="shareMask">
+  <div class="card">
+    <h3>分享链接</h3>
+    <p class="tip" id="shareTip">把下面的链接发给对方，对方直接打开就能看到这棵带照片的树。</p>
+    <textarea id="shareUrl" readonly></textarea>
+    <div class="actions">
+      <button id="shareClose">关闭</button>
+      <button id="shareCopy" class="primary">复制链接</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
 <script>
 (function () {
   'use strict';
@@ -34,6 +140,8 @@
   var HEART_POINTS  = SMALL ? 600   : 1000;
   var SNOW_COUNT    = 10;
 
+  var PHOTO_RADIUS  = 1.62;   // 世界坐标下的照片半径
+
   var canvas = document.getElementById('scene');
   var ctx = canvas.getContext('2d', { alpha: false });
   canvas.width = VW;
@@ -48,8 +156,9 @@
     return mu + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
   }
   function c255(v) { return v < 0 ? 0 : (v > 255 ? 255 : v | 0); }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 
-  /* ================= 颜色调色板（8 级量化，压缩 key 数量） ================= */
+  /* ================= 颜色调色板 ================= */
   var paletteMap = new Map();
   var palette = [];
   function q(v) { return Math.min(255, Math.round(v / 8) * 8); }
@@ -69,6 +178,12 @@
   var px = [], py = [], pz = [], pc = [];
   function addPoint(x, y, z, r, g, b) {
     px.push(x); py.push(y); pz.push(z); pc.push(colorIndex(r, g, b));
+  }
+
+  function coneR(h) {
+    var br = Math.pow(1 - h, 1.1) * 3.2;
+    var bw = Math.max(0, Math.sin((h * 5.8 + 0.15) * TAU));
+    return br * (1 + 0.65 * bw);
   }
 
   function genTree() {
@@ -144,8 +259,7 @@
   function genHeart() {
     var scale = 0.9;
     var topY = TREE_HEIGHT + 0.05;
-    var made = 0;
-    var guard = 0;
+    var made = 0, guard = 0;
     while (made < HEART_POINTS && guard < HEART_POINTS * 400) {
       guard++;
       var x = randRange(-1.3, 1.3);
@@ -157,10 +271,8 @@
         var wz = randRange(-0.18, 0.18);
         var dist = Math.sqrt(x * x + y * y);
         var factor = Math.max(0.35, 1.15 - 0.5 * dist);
-        var g = c255(130 * factor + 80);
-        var b = c255(190 * factor + 70);
-        g = Math.max(120, Math.min(255, g));
-        b = Math.max(120, Math.min(255, b));
+        var g = clamp(c255(130 * factor + 80), 120, 255);
+        var b = clamp(c255(190 * factor + 70), 120, 255);
         addPoint(wx, wy, wz, 255, g, b);
         made++;
       }
@@ -172,7 +284,7 @@
   genStars();
   genHeart();
 
-  /* ================= 转成定长数组 ================= */
+  /* ================= 定长数组 ================= */
   var N = px.length;
   var AX = new Float32Array(N), AY = new Float32Array(N), AZ = new Float32Array(N);
   var AC = new Uint16Array(N);
@@ -181,8 +293,8 @@
   }
   px = py = pz = pc = null;
 
-  var CB = palette.length;     // 颜色桶数
-  var DB = 24;                 // 深度桶数
+  var CB = palette.length;
+  var DB = 24;
   var NKEYS = CB * DB;
 
   var sxA = new Float32Array(N);
@@ -194,15 +306,14 @@
   var starts = new Uint32Array(NKEYS);
   var cursor = new Uint32Array(NKEYS);
 
-  /* ================= 前景 2D 大雪花 ================= */
+  /* ================= 雪花 ================= */
   var flakes = [];
   function newFlake() {
     var x = randRange(0, VW);
     var y = randRange(-80, -10);
-    var r = randRange(10, 16);
     var v = randRange(30, 45);
     var life = (VH + 80 - y) / v;
-    return { x: x, y: y, r: r, v: v, life: life, maxLife: life };
+    return { x: x, y: y, r: randRange(10, 16), v: v, life: life, maxLife: life };
   }
   for (var s0 = 0; s0 < SNOW_COUNT; s0++) flakes.push(newFlake());
 
@@ -211,9 +322,7 @@
       var f = flakes[i];
       f.y += f.v * dt;
       f.life -= dt;
-      if (f.life <= 0 || f.y > VH + 50) {
-        flakes[i] = newFlake();
-      }
+      if (f.life <= 0 || f.y > VH + 50) flakes[i] = newFlake();
     }
   }
 
@@ -224,7 +333,6 @@
       var phase = f.life / f.maxLife;
       var alpha = phase > 0.3 ? 255 : Math.floor(255 * (phase / 0.3));
       if (alpha <= 0) continue;
-
       var r = f.r;
       var steps = [[r * 1.3, alpha / 20], [r * 1.0, alpha / 12], [r * 0.75, alpha / 6], [r * 0.55, alpha / 3], [r * 0.45, alpha]];
       for (var k = 0; k < steps.length; k++) {
@@ -240,13 +348,473 @@
     ctx.globalAlpha = 1;
   }
 
-  /* ================= 主循环 ================= */
+  /* ================= 照片挂饰 ================= */
+  var photos = [];          // {id,name,src,canvas,t,a,_sx,_sy,_r,_z}
+  var sharedMode = false;
+
+  function loadImage(src) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () { res(im); };
+      im.onerror = rej;
+      im.src = src;
+    });
+  }
+
+  function readFile(file) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(fr.result); };
+      fr.onerror = rej;
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // 等比缩放到 max 边长，输出 dataURL
+  function shrink(img, max, quality) {
+    var w = img.naturalWidth || img.width;
+    var h = img.naturalHeight || img.height;
+    var s = Math.min(1, max / Math.max(w, h));
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * s));
+    c.height = Math.max(1, Math.round(h * s));
+    var g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', quality);
+  }
+
+  // 圆形遮罩位图，直接 drawImage
+  function makeMasked(src, size) {
+    return loadImage(src).then(function (im) {
+      var c = document.createElement('canvas');
+      c.width = c.height = size;
+      var g = c.getContext('2d');
+      g.beginPath();
+      g.arc(size / 2, size / 2, size / 2 - 1, 0, TAU);
+      g.closePath();
+      g.save();
+      g.clip();
+      // cover 裁切
+      var s = Math.max(size / im.width, size / im.height);
+      var w = im.width * s, h = im.height * s;
+      g.drawImage(im, (size - w) / 2, (size - h) / 2, w, h);
+      g.restore();
+      return c;
+    });
+  }
+
+  function relayout() {
+    var n = photos.length;
+    for (var i = 0; i < n; i++) {
+      var p = photos[i];
+      p.t = n === 1 ? 0.5 : 0.17 + 0.68 * (i + 0.5) / n;
+      p.a = i * 2.399963229728653 + 0.6;
+    }
+  }
+
+  function drawPhotos(cosA, sinA, behind) {
+    if (!photos.length) return;
+    var list = photos.slice().sort(function (a, b) { return b._z - a._z; });
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p._vis) continue;
+      var isBehind = p._z > CAM_DIST;
+      if (isBehind !== behind) continue;
+
+      var R = p._r;
+      var depthK = clamp((13.6 - p._z) / 6, 0.35, 1.25);
+
+      // 背后光晕
+      var g = ctx.createRadialGradient(p._sx, p._sy, R * 0.6, p._sx, p._sy, R * 1.85);
+      g.addColorStop(0, 'rgba(255,201,120,' + (0.20 * depthK) + ')');
+      g.addColorStop(1, 'rgba(255,170,60,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(p._sx, p._sy, R * 1.85, 0, TAU);
+      ctx.fill();
+
+      // 照片
+      ctx.globalAlpha = isBehind ? 0.55 : 1;
+      if (p.bitmap) ctx.drawImage(p.bitmap, p._sx - R, p._sy - R, R * 2, R * 2);
+      ctx.globalAlpha = 1;
+
+      // 金色圆环
+      ctx.beginPath();
+      ctx.arc(p._sx, p._sy, R - 0.5, 0, TAU);
+      ctx.lineWidth = Math.max(1.2, R * 0.055);
+      ctx.strokeStyle = isBehind ? 'rgba(226,181,104,.55)' : 'rgba(255,214,140,.95)';
+      ctx.stroke();
+
+      // 名字
+      if (p.name) {
+        var fs = clamp(R * 0.52, 9, 30);
+        ctx.font = 'italic ' + fs + 'px "Monotype Corsiva","Segoe Script","Brush Script MT","Songti SC",serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = isBehind ? 'rgba(255,235,205,.45)' : 'rgba(255,243,222,.95)';
+        ctx.shadowColor = 'rgba(0,0,0,.9)';
+        ctx.shadowBlur = 8;
+        ctx.fillText(p.name, p._sx, p._sy + R + fs * 0.25);
+        ctx.shadowBlur = 0;
+        ctx.textAlign = 'left';
+      }
+    }
+  }
+
+  /* ================= IndexedDB ================= */
+  var DB_NAME = 'xmas-tree', STORE = 'photos';
+  function openDB() {
+    return new Promise(function (res, rej) {
+      var rq = indexedDB.open(DB_NAME, 1);
+      rq.onupgradeneeded = function () {
+        var db = rq.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+      };
+      rq.onsuccess = function () { res(rq.result); };
+      rq.onerror = function () { rej(rq.error); };
+    });
+  }
+
+  function dbAll() {
+    return openDB().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(STORE, 'readonly');
+        var rq = tx.objectStore(STORE).getAll();
+        rq.onsuccess = function () { res(rq.result || []); };
+        rq.onerror = function () { res([]); };
+      });
+    }).catch(function () { return []; });
+  }
+
+  function dbSaveAll() {
+    return openDB().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(STORE, 'readwrite');
+        var os = tx.objectStore(STORE);
+        os.clear();
+        for (var i = 0; i < photos.length; i++) {
+          os.put({ id: photos[i].id, name: photos[i].name, src: photos[i].src });
+        }
+        tx.oncomplete = function () { res(true); };
+        tx.onerror = function () { res(false); };
+      });
+    }).catch(function () { return false; });
+  }
+
+  /* ================= 添加照片 ================= */
+  async function addPhotos(items) {
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var img = await loadImage(it.src);
+      var small = shrink(img, 600, 0.88);
+      var bitmap = await makeMasked(small, 256);
+      photos.push({
+        id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        name: it.name || '',
+        src: small,
+        bitmap: bitmap,
+        t: 0.5, a: 0
+      });
+    }
+    relayout();
+    if (!sharedMode) await dbSaveAll();
+  }
+
+  /* ================= 交互：旋转 ================= */
+  var rot = 0, rotVel = 0.27, dragging = false, lastPointerX = 0, moved = 0;
+
+  function canvasPoint(e) {
+    var rect = canvas.getBoundingClientRect();
+    var s = Math.min(rect.width / VW, rect.height / VH);
+    var offX = (rect.width - VW * s) / 2;
+    var offY = (rect.height - VH * s) / 2;
+    return {
+      x: (e.clientX - rect.left - offX) / s,
+      y: (e.clientY - rect.top - offY) / s
+    };
+  }
+
+  function onDown(e) {
+    dragging = true;
+    moved = 0;
+    lastPointerX = e.clientX;
+    canvas.style.cursor = 'grabbing';
+  }
+  function onMove(e) {
+    if (!dragging) return;
+    var dx = e.clientX - lastPointerX;
+    lastPointerX = e.clientX;
+    moved += Math.abs(dx);
+    rot -= dx * 0.006;
+  }
+  function onUp(e) {
+    if (!dragging) return;
+    dragging = false;
+    canvas.style.cursor = 'grab';
+    if (moved < 6 && e.clientX !== undefined) {
+      var pt = canvasPoint(e);
+      for (var i = photos.length - 1; i >= 0; i--) {
+        var p = photos[i];
+        if (!p._vis) continue;
+        var d = Math.hypot(pt.x - p._sx, pt.y - p._sy);
+        if (d < p._r * 1.05) { openPhotoEditor(p); return; }
+      }
+    }
+  }
+
+  canvas.style.cursor = 'grab';
+  canvas.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  canvas.addEventListener('touchstart', function (e) { onDown(e.touches[0]); }, { passive: true });
+  canvas.addEventListener('touchmove', function (e) { onMove(e.touches[0]); e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('touchend', function (e) { onUp({ clientX: undefined }); });
+
+  /* ================= 弹层逻辑 ================= */
+  var nameMask = document.getElementById('nameMask');
+  var rowsEl = document.getElementById('rows');
+  var fileInput = document.getElementById('file');
+  var pending = [];
+
+  document.getElementById('addBtn').onclick = function () { fileInput.click(); };
+
+  fileInput.onchange = function () {
+    var files = Array.prototype.slice.call(fileInput.files || []);
+    fileInput.value = '';
+    if (!files.length) return;
+    showNameDialog(files);
+  };
+
+  async function showNameDialog(files) {
+    pending = [];
+    rowsEl.innerHTML = '';
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (!/^image\//.test(f.type)) continue;
+      var src = await readFile(f);
+      pending.push({ src: src });
+      var row = document.createElement('div');
+      row.className = 'row';
+      var im = document.createElement('img');
+      im.src = src;
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.placeholder = '名字（可留空）';
+      inp.maxLength = 24;
+      inp.dataset.idx = String(pending.length - 1);
+      row.appendChild(im);
+      row.appendChild(inp);
+      rowsEl.appendChild(row);
+    }
+    if (!pending.length) { toast('没有可用的图片'); return; }
+    nameMask.classList.add('on');
+    var first = rowsEl.querySelector('input');
+    if (first) setTimeout(function () { first.focus(); }, 60);
+  }
+
+  document.getElementById('nameCancel').onclick = function () {
+    nameMask.classList.remove('on');
+    pending = [];
+  };
+
+  document.getElementById('nameOk').onclick = async function () {
+    var inputs = rowsEl.querySelectorAll('input');
+    var items = [];
+    for (var i = 0; i < inputs.length; i++) {
+      var idx = parseInt(inputs[i].dataset.idx, 10);
+      items.push({ src: pending[idx].src, name: (inputs[i].value || '').trim() });
+    }
+    nameMask.classList.remove('on');
+    pending = [];
+    await addPhotos(items);
+    toast('已挂上 ' + items.length + ' 张照片');
+  };
+
+  // 编辑单张
+  var editMask = document.createElement('div');
+  editMask.className = 'mask';
+  editMask.innerHTML =
+    '<div class="card"><h3>这张照片</h3>' +
+    '<div class="row"><img id="editThumb"><input id="editName" type="text" maxlength="24" placeholder="名字"></div>' +
+    '<div class="actions"><button id="editDel">从树上取下</button>' +
+    '<button id="editCancel">取消</button><button id="editSave" class="primary">保存</button></div></div>';
+  document.body.appendChild(editMask);
+
+  var editing = null;
+  function openPhotoEditor(p) {
+    editing = p;
+    editMask.querySelector('#editThumb').src = p.src;
+    editMask.querySelector('#editName').value = p.name || '';
+    editMask.classList.add('on');
+  }
+  editMask.querySelector('#editCancel').onclick = function () {
+    editMask.classList.remove('on'); editing = null;
+  };
+  editMask.querySelector('#editSave').onclick = async function () {
+    if (!editing) return;
+    editing.name = (editMask.querySelector('#editName').value || '').trim();
+    editMask.classList.remove('on');
+    editing = null;
+    if (!sharedMode) await dbSaveAll();
+  };
+  editMask.querySelector('#editDel').onclick = async function () {
+    if (!editing) return;
+    var i = photos.indexOf(editing);
+    if (i >= 0) photos.splice(i, 1);
+    relayout();
+    editMask.classList.remove('on');
+    editing = null;
+    if (!sharedMode) await dbSaveAll();
+    toast('已取下');
+  };
+
+  document.getElementById('clearBtn').onclick = async function () {
+    if (!photos.length) return;
+    if (!confirm('清空树上所有照片？')) return;
+    photos = [];
+    if (!sharedMode) await dbSaveAll();
+    toast('已清空');
+  };
+
+  /* ================= 分享链接 ================= */
+  function b64url(bytes) {
+    var s = '';
+    var CH = 0x8000;
+    for (var i = 0; i < bytes.length; i += CH) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    }
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unb64url(str) {
+    var s = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function packShare() {
+    var names = [], imgs = [];
+    for (var i = 0; i < photos.length; i++) {
+      var img = await loadImage(photos[i].src);
+      var tiny = shrink(img, 150, 0.6);
+      names.push(photos[i].name);
+      imgs.push(tiny);
+    }
+    var json = JSON.stringify({ v: 1, n: names, i: imgs });
+    var raw = new TextEncoder().encode(json);
+    if (typeof CompressionStream === 'function') {
+      var cs = new CompressionStream('deflate-raw');
+      var stream = new Blob([raw]).stream().pipeThrough(cs);
+      var buf = await new Response(stream).arrayBuffer();
+      return 'z' + b64url(new Uint8Array(buf));
+    }
+    return 'r' + b64url(raw);
+  }
+
+  async function unpackShare(code) {
+    var kind = code.charAt(0);
+    var bytes = unb64url(code.slice(1));
+    var raw;
+    if (kind === 'z') {
+      var ds = new DecompressionStream('deflate-raw');
+      var stream = new Blob([bytes]).stream().pipeThrough(ds);
+      raw = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else {
+      raw = bytes;
+    }
+    return JSON.parse(new TextDecoder().decode(raw));
+  }
+
+  var shareMask = document.getElementById('shareMask');
+  var shareUrl = document.getElementById('shareUrl');
+  var shareTip = document.getElementById('shareTip');
+
+  document.getElementById('shareBtn').onclick = async function () {
+    if (!photos.length) { toast('先添加照片再分享'); return; }
+    toast('正在打包…');
+    var code;
+    try { code = await packShare(); }
+    catch (e) { toast('打包失败，请换个浏览器试试'); return; }
+    var base = location.origin + location.pathname;
+    if (location.protocol === 'file:') {
+      shareTip.textContent = '当前是本地文件打开，链接只能在你本机用。部署到网站后（github.io）生成的链接才能发给别人。';
+    } else {
+      shareTip.textContent = '把下面的链接发给对方，对方直接打开就能看到这棵带照片的树。';
+    }
+    shareUrl.value = base + '#d=' + code;
+    shareMask.classList.add('on');
+    setTimeout(function () { shareUrl.scrollTop = 0; }, 30);
+  };
+
+  document.getElementById('shareClose').onclick = function () {
+    shareMask.classList.remove('on');
+  };
+  document.getElementById('shareCopy').onclick = async function () {
+    try {
+      await navigator.clipboard.writeText(shareUrl.value);
+      toast('已复制');
+    } catch (e) {
+      shareUrl.select();
+      document.execCommand('copy');
+      toast('已复制');
+    }
+  };
+
+  /* ================= 分享模式 ================= */
+  var banner = document.getElementById('banner');
+  document.getElementById('ownBtn').onclick = async function () {
+    sharedMode = false;
+    banner.classList.remove('on');
+    history.replaceState(null, '', location.pathname + location.search);
+    await loadLocal();
+    toast('已切换到你自己的树');
+  };
+
+  async function enterShared(code) {
+    try {
+      var data = await unpackShare(code);
+      var items = [];
+      for (var i = 0; i < (data.i || []).length; i++) {
+        items.push({ src: data.i[i], name: (data.n && data.n[i]) || '' });
+      }
+      await addPhotos(items);
+      sharedMode = true;
+      banner.classList.add('on');
+    } catch (e) {
+      toast('分享数据无法解析');
+    }
+  }
+
+  async function loadLocal() {
+    var rows = await dbAll();
+    photos = [];
+    for (var i = 0; i < rows.length; i++) {
+      var bitmap = await makeMasked(rows[i].src, 256);
+      photos.push({
+        id: rows[i].id, name: rows[i].name || '', src: rows[i].src,
+        bitmap: bitmap, t: 0.5, a: 0
+      });
+    }
+    relayout();
+  }
+
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.classList.remove('on'); }, 1800);
+  }
+
+  /* ================= 渲染主循环 ================= */
   var cosP = Math.cos(PITCH), sinP = Math.sin(PITCH);
   var FOCAL = VH * 0.63;
   var angle = 0;
   var skip = 1;
   var frameCount = 0, accTime = 0;
-
   var last = performance.now();
 
   function render(now) {
@@ -257,49 +825,70 @@
     frameCount++;
     accTime += dt;
     if (frameCount === 90 || frameCount === 200) {
-      var avg = accTime / frameCount;
-      if (avg > 0.030 && skip === 1) skip = 2;
+      if (accTime / frameCount > 0.030 && skip === 1) skip = 2;
     }
 
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, VW, VH);
 
     updateSnow(dt);
-    angle += 0.27 * dt;
+    if (!dragging) angle += rotVel * dt;
 
     var cosA = Math.cos(angle), sinA = Math.sin(angle);
 
+    /* --- 照片投影（先算好，供前后两段绘制用） --- */
+    if (photos.length) {
+      for (var pi = 0; pi < photos.length; pi++) {
+        var p = photos[pi];
+        var pr = coneR(p.t) * 1.14 + 0.65;
+        var wx = Math.cos(p.a) * pr, wz = Math.sin(p.a) * pr;
+        var wy = p.t * TREE_HEIGHT + 0.2;
+
+        var xz2 = wx * cosA - wz * sinA;
+        var zz2 = wx * sinA + wz * cosA;
+        var yp2 = wy * cosP - zz2 * sinP;
+        var zp2 = wy * sinP + zz2 * cosP;
+
+        zp2 += CAM_DIST;
+        yp2 -= CAM_HEIGHT;
+
+        if (zp2 <= 0.4) { p._vis = false; continue; }
+        var f2 = FOCAL / zp2;
+        p._vis = true;
+        p._z = zp2;
+        p._sx = VW * 0.5 + xz2 * f2;
+        p._sy = VH * 0.5 - yp2 * f2;
+        p._r = PHOTO_RADIUS * f2;
+      }
+    }
+
+    /* --- 后排照片 --- */
+    drawPhotos(cosA, sinA, true);
+
+    /* --- 树 --- */
     counts.fill(0);
     var cnt = 0;
-
     for (var i = 0; i < N; i += skip) {
       var x = AX[i], y = AY[i], z = AZ[i];
-
       var xz = x * cosA - z * sinA;
       var zz = x * sinA + z * cosA;
-
       var yp = y * cosP - zz * sinP;
       var zp = y * sinP + zz * cosP;
-
       zp += CAM_DIST;
       yp -= CAM_HEIGHT;
       if (zp <= 0.1) continue;
 
       var f = FOCAL / zp;
-      var sx = VW * 0.5 + xz * f;
-      var sy = VH * 0.5 - yp * f;
-
-      var size = 3.6 - zp * 0.13;
-      if (size < 1) size = 1;
+      var sz = 3.6 - zp * 0.13;
+      if (sz < 1) sz = 1;
 
       var bk = (zp - 1.5) | 0;
       if (bk < 0) bk = 0; else if (bk >= DB) bk = DB - 1;
 
       var key = bk * CB + AC[i];
-
-      sxA[cnt] = sx;
-      syA[cnt] = sy;
-      sizeA[cnt] = size;
+      sxA[cnt] = VW * 0.5 + xz * f;
+      syA[cnt] = VH * 0.5 - yp * f;
+      sizeA[cnt] = sz;
       keyA[cnt] = key;
       counts[key]++;
       cnt++;
@@ -307,33 +896,33 @@
 
     var acc = 0;
     for (var k = 0; k < NKEYS; k++) {
-      starts[k] = acc;
-      cursor[k] = acc;
-      acc += counts[k];
+      starts[k] = acc; cursor[k] = acc; acc += counts[k];
     }
     for (var j = 0; j < cnt; j++) {
       var kk = keyA[j];
       order[cursor[kk]++] = j;
     }
-
     for (var key2 = 0; key2 < NKEYS; key2++) {
       var c = counts[key2];
       if (c === 0) continue;
-      var s = starts[key2];
+      var st = starts[key2];
       ctx.fillStyle = palette[key2 % CB];
       ctx.beginPath();
       for (var m = 0; m < c; m++) {
-        var idx = order[s + m];
-        var sz = sizeA[idx];
-        var hz = sz * 0.5;
+        var idx = order[st + m];
+        var s2 = sizeA[idx];
+        var hz = s2 * 0.5;
         var bx = sxA[idx] - hz, by = syA[idx] - hz;
         if (bx < -4 || by < -4 || bx > VW + 4 || by > VH + 4) continue;
-        ctx.rect(bx, by, sz, sz);
+        ctx.rect(bx, by, s2, s2);
       }
       ctx.fill();
     }
 
-    /* -------- 文字：只保留 Cheney -------- */
+    /* --- 前排照片 --- */
+    drawPhotos(cosA, sinA, false);
+
+    /* --- 文字 --- */
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffffff';
@@ -345,7 +934,17 @@
     requestAnimationFrame(render);
   }
 
-  requestAnimationFrame(render);
+  /* ================= 启动 ================= */
+  (async function boot() {
+    requestAnimationFrame(render);          // 先让画面动起来，不等存储
+    var m = /(?:^#|&)d=([A-Za-z0-9\-_]+)/.exec(location.hash || '');
+    try {
+      if (m) await enterShared(m[1]);
+      else await loadLocal();
+    } catch (e) {
+      try { console.error('load failed', e); } catch (e2) {}
+    }
+  })();
 })();
 </script>
 </body>
