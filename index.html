@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Cheney</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+  #scene{display:block;width:100%;height:100%;max-width:100%;max-height:100%;aspect-ratio:16/9}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="scene"></canvas></div>
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 全局参数 ================= */
+  var VW = 1600, VH = 900;
+  var TAU = Math.PI * 2;
+
+  var CAM_DIST = 13;
+  var CAM_HEIGHT = 6.0;
+  var PITCH = -0.25;
+  var TREE_HEIGHT = 12.0;
+  var LOOPS = 9;
+
+  var SMALL = (window.innerWidth < 900 || window.innerHeight < 560);
+  var TREE_POINTS   = SMALL ? 26000 : 50000;
+  var GROUND_POINTS = SMALL ? 2200  : 4000;
+  var STAR_POINTS   = SMALL ? 700   : 1200;
+  var HEART_POINTS  = SMALL ? 600   : 1000;
+  var SNOW_COUNT    = 10;
+
+  var canvas = document.getElementById('scene');
+  var ctx = canvas.getContext('2d', { alpha: false });
+  canvas.width = VW;
+  canvas.height = VH;
+
+  function randRange(a, b) { return a + (b - a) * Math.random(); }
+  function randInt(a, b) { return Math.floor(a + (b - a + 1) * Math.random()); }
+  function gauss(mu, sigma) {
+    var u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return mu + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
+  }
+  function c255(v) { return v < 0 ? 0 : (v > 255 ? 255 : v | 0); }
+
+  /* ================= 颜色调色板（8 级量化，压缩 key 数量） ================= */
+  var paletteMap = new Map();
+  var palette = [];
+  function q(v) { return Math.min(255, Math.round(v / 8) * 8); }
+  function colorIndex(r, g, b) {
+    r = q(c255(r)); g = q(c255(g)); b = q(c255(b));
+    var key = (r << 16) | (g << 8) | b;
+    var idx = paletteMap.get(key);
+    if (idx === undefined) {
+      idx = palette.length;
+      paletteMap.set(key, idx);
+      palette.push('rgb(' + r + ',' + g + ',' + b + ')');
+    }
+    return idx;
+  }
+
+  /* ================= 点集构建 ================= */
+  var px = [], py = [], pz = [], pc = [];
+  function addPoint(x, y, z, r, g, b) {
+    px.push(x); py.push(y); pz.push(z); pc.push(colorIndex(r, g, b));
+  }
+
+  function genTree() {
+    var spiralN = Math.floor(TREE_POINTS * 0.7);
+    for (var i = 0; i < spiralN; i++) {
+      var u = Math.random();
+      var h = Math.pow(u, 1.6);
+      var y = TREE_HEIGHT * h + 0.2;
+
+      var baseR = Math.pow(1 - h, 1.1) * 3.2;
+      var bw = Math.max(0, Math.sin((h * 5.8 + 0.15) * TAU));
+      baseR *= (1 + 0.65 * bw);
+
+      var t = u * LOOPS * TAU;
+      var angle = t + randRange(-0.22, 0.22);
+      var r = baseR * randRange(0.85, 1.08);
+
+      var x = Math.cos(angle) * r;
+      var z = Math.sin(angle) * r;
+
+      var mb = Math.max(0.15, 1 - Math.abs(h - 0.55) * 1.5);
+      var gg = 155 + Math.floor(90 * mb);
+      var bb = 185 + Math.floor(70 * mb);
+      gg = Math.min(255, gg + randInt(-15, 20));
+      bb = Math.min(255, bb + randInt(-15, 35));
+
+      if (Math.random() < 0.08) {
+        gg = 255 - randInt(0, 35);
+        bb = 230 + randInt(0, 25);
+      }
+      addPoint(x, y, z, 255, gg, bb);
+    }
+
+    var fillN = TREE_POINTS - spiralN;
+    for (var j = 0; j < fillN; j++) {
+      var hh = Math.pow(Math.random(), 1.9);
+      var yy = TREE_HEIGHT * hh + 0.2 + randRange(-0.08, 0.08);
+
+      var br = Math.pow(1 - hh, 1.1) * 4.3;
+      var bw2 = Math.max(0, Math.sin((hh * 5.8 + 0.15) * TAU));
+      br *= (1 + 0.65 * bw2);
+
+      var rr = br * Math.sqrt(Math.random());
+      var aa = Math.random() * TAU;
+
+      addPoint(
+        Math.cos(aa) * rr + randRange(-0.08, 0.08),
+        yy,
+        Math.sin(aa) * rr + randRange(-0.08, 0.08),
+        255, randInt(165, 225), randInt(190, 250)
+      );
+    }
+  }
+
+  function genGround() {
+    var rings = [4.6, 6.0, 7.4, 8.8, 10.2, 11.4];
+    for (var i = 0; i < GROUND_POINTS; i++) {
+      var ring = rings[(Math.random() * rings.length) | 0];
+      var r = gauss(ring, 0.3);
+      var theta = Math.random() * TAU;
+      var c = Math.random() < 0.15 ? randInt(235, 255) : randInt(190, 235);
+      addPoint(Math.cos(theta) * r, -0.25, Math.sin(theta) * r, c, c, 255);
+    }
+  }
+
+  function genStars() {
+    for (var i = 0; i < STAR_POINTS; i++) {
+      var base = randInt(215, 255);
+      addPoint(randRange(-18, 18), randRange(3, 18), randRange(-18, 18), base, base, 255);
+    }
+  }
+
+  function genHeart() {
+    var scale = 0.9;
+    var topY = TREE_HEIGHT + 0.05;
+    var made = 0;
+    var guard = 0;
+    while (made < HEART_POINTS && guard < HEART_POINTS * 400) {
+      guard++;
+      var x = randRange(-1.3, 1.3);
+      var y = randRange(-1.4, 1.4);
+      var f = Math.pow(x * x + y * y - 1, 3) - x * x * (y * y * y);
+      if (f <= 0) {
+        var wx = x * scale * 0.8;
+        var wy = topY + (y + 1) * scale * 0.5;
+        var wz = randRange(-0.18, 0.18);
+        var dist = Math.sqrt(x * x + y * y);
+        var factor = Math.max(0.35, 1.15 - 0.5 * dist);
+        var g = c255(130 * factor + 80);
+        var b = c255(190 * factor + 70);
+        g = Math.max(120, Math.min(255, g));
+        b = Math.max(120, Math.min(255, b));
+        addPoint(wx, wy, wz, 255, g, b);
+        made++;
+      }
+    }
+  }
+
+  genTree();
+  genGround();
+  genStars();
+  genHeart();
+
+  /* ================= 转成定长数组 ================= */
+  var N = px.length;
+  var AX = new Float32Array(N), AY = new Float32Array(N), AZ = new Float32Array(N);
+  var AC = new Uint16Array(N);
+  for (var i0 = 0; i0 < N; i0++) {
+    AX[i0] = px[i0]; AY[i0] = py[i0]; AZ[i0] = pz[i0]; AC[i0] = pc[i0];
+  }
+  px = py = pz = pc = null;
+
+  var CB = palette.length;     // 颜色桶数
+  var DB = 24;                 // 深度桶数
+  var NKEYS = CB * DB;
+
+  var sxA = new Float32Array(N);
+  var syA = new Float32Array(N);
+  var sizeA = new Uint8Array(N);
+  var keyA = new Uint32Array(N);
+  var order = new Uint32Array(N);
+  var counts = new Uint32Array(NKEYS);
+  var starts = new Uint32Array(NKEYS);
+  var cursor = new Uint32Array(NKEYS);
+
+  /* ================= 前景 2D 大雪花 ================= */
+  var flakes = [];
+  function newFlake() {
+    var x = randRange(0, VW);
+    var y = randRange(-80, -10);
+    var r = randRange(10, 16);
+    var v = randRange(30, 45);
+    var life = (VH + 80 - y) / v;
+    return { x: x, y: y, r: r, v: v, life: life, maxLife: life };
+  }
+  for (var s0 = 0; s0 < SNOW_COUNT; s0++) flakes.push(newFlake());
+
+  function updateSnow(dt) {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.y += f.v * dt;
+      f.life -= dt;
+      if (f.life <= 0 || f.y > VH + 50) {
+        flakes[i] = newFlake();
+      }
+    }
+  }
+
+  function drawSnow() {
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      if (f.maxLife <= 0) continue;
+      var phase = f.life / f.maxLife;
+      var alpha = phase > 0.3 ? 255 : Math.floor(255 * (phase / 0.3));
+      if (alpha <= 0) continue;
+
+      var r = f.r;
+      var steps = [[r * 1.3, alpha / 20], [r * 1.0, alpha / 12], [r * 0.75, alpha / 6], [r * 0.55, alpha / 3], [r * 0.45, alpha]];
+      for (var k = 0; k < steps.length; k++) {
+        var a = steps[k][1] / 255;
+        if (a <= 0) continue;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, steps[k][0], 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ================= 主循环 ================= */
+  var cosP = Math.cos(PITCH), sinP = Math.sin(PITCH);
+  var FOCAL = VH * 0.63;
+  var angle = 0;
+  var skip = 1;
+  var frameCount = 0, accTime = 0;
+
+  var last = performance.now();
+
+  function render(now) {
+    var dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+
+    frameCount++;
+    accTime += dt;
+    if (frameCount === 90 || frameCount === 200) {
+      var avg = accTime / frameCount;
+      if (avg > 0.030 && skip === 1) skip = 2;
+    }
+
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, VW, VH);
+
+    updateSnow(dt);
+    angle += 0.27 * dt;
+
+    var cosA = Math.cos(angle), sinA = Math.sin(angle);
+
+    counts.fill(0);
+    var cnt = 0;
+
+    for (var i = 0; i < N; i += skip) {
+      var x = AX[i], y = AY[i], z = AZ[i];
+
+      var xz = x * cosA - z * sinA;
+      var zz = x * sinA + z * cosA;
+
+      var yp = y * cosP - zz * sinP;
+      var zp = y * sinP + zz * cosP;
+
+      zp += CAM_DIST;
+      yp -= CAM_HEIGHT;
+      if (zp <= 0.1) continue;
+
+      var f = FOCAL / zp;
+      var sx = VW * 0.5 + xz * f;
+      var sy = VH * 0.5 - yp * f;
+
+      var size = 3.6 - zp * 0.13;
+      if (size < 1) size = 1;
+
+      var bk = (zp - 1.5) | 0;
+      if (bk < 0) bk = 0; else if (bk >= DB) bk = DB - 1;
+
+      var key = bk * CB + AC[i];
+
+      sxA[cnt] = sx;
+      syA[cnt] = sy;
+      sizeA[cnt] = size;
+      keyA[cnt] = key;
+      counts[key]++;
+      cnt++;
+    }
+
+    var acc = 0;
+    for (var k = 0; k < NKEYS; k++) {
+      starts[k] = acc;
+      cursor[k] = acc;
+      acc += counts[k];
+    }
+    for (var j = 0; j < cnt; j++) {
+      var kk = keyA[j];
+      order[cursor[kk]++] = j;
+    }
+
+    for (var key2 = 0; key2 < NKEYS; key2++) {
+      var c = counts[key2];
+      if (c === 0) continue;
+      var s = starts[key2];
+      ctx.fillStyle = palette[key2 % CB];
+      ctx.beginPath();
+      for (var m = 0; m < c; m++) {
+        var idx = order[s + m];
+        var sz = sizeA[idx];
+        var hz = sz * 0.5;
+        var bx = sxA[idx] - hz, by = syA[idx] - hz;
+        if (bx < -4 || by < -4 || bx > VW + 4 || by > VH + 4) continue;
+        ctx.rect(bx, by, sz, sz);
+      }
+      ctx.fill();
+    }
+
+    /* -------- 文字：只保留 Cheney -------- */
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'italic 48px "Monotype Corsiva","Segoe Script","Brush Script MT","Lucida Handwriting","Songti SC",serif';
+    ctx.fillText('Cheney', 40, VH / 3);
+
+    drawSnow();
+
+    requestAnimationFrame(render);
+  }
+
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
